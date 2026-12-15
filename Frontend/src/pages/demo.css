@@ -1,0 +1,433 @@
+.cx {
+  background: #0c0e16;
+  color: #f2f3fc;
+  min-height: 100vh;
+  font:
+    14px/1.5 Inter,
+    system-ui,
+    sans-serif;
+  --border: #2b3041;
+  --muted: #a7afc4;
+  --accent: #b5a2ff;
+  --mono: "JetBrains Mono", monospace;
+}
+.cx .wrap {
+  width: min(1320px, 92%);
+  margin: auto;
+}
+.cx header {
+  border-bottom: 1px solid var(--border);
+  background: #10121c;
+}
+.cx header .wrap,
+.cx strong,
+.cx nav,
+.cx a,
+.cx button,
+.cx .heading,
+.cx .metrics,
+.cx .eyebrow,
+.cx .tools,
+.cx label,
+.cx .path,
+.cx .legend,
+.cx .legend span,
+.cx h3,
+.cx .level,
+.cx footer {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.cx header .wrap,
+.cx .heading,
+.cx footer {
+  justify-content: space-between;
+}
+.cx header .wrap {
+  height: 72px;
+}
+.cx strong {
+  font:
+    700 23px "Space Grotesk",
+    sans-serif;
+  letter-spacing: -1.1px;
+}
+.cx nav {
+  gap: 28px;
+}
+.cx a,
+.cx button,
+.cx label {
+  font-weight: 500;
+  cursor: pointer;
+  font-size: 13px;
+}
+.cx a {
+  color: #c9ccdd;
+}
+.cx a:hover,
+.cx button:hover {
+  color: white;
+}
+.cx .heading {
+  margin: clamp(26px, 5vh, 64px) 0 26px;
+  align-items: flex-end;
+}
+.cx .eyebrow,
+.cx h3 {
+  font: 600 11px var(--mono);
+  color: var(--accent);
+  letter-spacing: 1.3px;
+  text-transform: uppercase;
+}
+.cx h1 {
+  font:
+    600 clamp(30px, 3.1vw, 46px)/1.2 "Space Grotesk",
+    sans-serif;
+  letter-spacing: -1.8px;
+  margin: 10px 0;
+}
+.cx h1 span {
+  color: #6d748c;
+  font-weight: 400;
+}
+.cx p {
+  color: var(--muted);
+  line-height: 1.65;
+}
+.cx .metrics {
+  gap: 0;
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+.cx .metrics div {
+  padding: 0 28px;
+  border-left: 1px solid var(--border);
+}
+.cx .metrics div:first-child {
+  border: none;
+}
+.cx .metrics b {
+  display: block;
+  font:
+    600 29px "Space Grotesk",
+    sans-serif;
+  color: white;
+}
+.cx .metrics div:last-child b {
+  color: #ff838c;
+}
+.cx .desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(320px, 29%, 395px);
+  border: 1px solid #33394b;
+  border-radius: 16px;
+  background: #151925;
+  overflow: hidden;
+  box-shadow: 0 20px 60px #0002;
+}
+.cx .left,
+.cx aside {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.cx .tools,
+.cx .path {
+  min-height: 62px;
+  border-bottom: 1px solid var(--border);
+  padding: 0 18px;
+  color: var(--muted);
+}
+.cx .tools button {
+  border-radius: 7px;
+  padding: 8px 13px;
+}
+.cx .tools button[aria-pressed="true"] {
+  background: #302948;
+  color: #c6b8ff;
+}
+.cx label {
+  margin-left: auto;
+  font-size: 12px;
+  accent-color: #ac98ff;
+}
+.cx .drawing {
+  background: #10131e;
+  display: grid;
+  flex: 1;
+  align-items: center;
+  overflow: auto;
+}
+.cx .sample-map {
+  width: 100%;
+  height: auto;
+  max-height: 62vh;
+  display: block;
+}
+.cx .map-node {
+  cursor: pointer;
+}
+.cx .map-node:hover rect.node-body,
+.cx .map-node:focus-visible rect.node-body {
+  stroke: #fff;
+}
+.cx .flow {
+  animation: flow 1.6s linear infinite;
+}
+@keyframes flow {
+  to {
+    stroke-dashoffset: -52;
+  }
+}
+.cx .legend {
+  border-top: 1px solid var(--border);
+  gap: 22px;
+  min-height: 50px;
+  padding: 12px 22px;
+  font-size: 12px;
+  color: #c0c7da;
+  flex-wrap: wrap;
+}
+.cx i {
+  height: 8px;
+  width: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.cx aside {
+  border-left: 1px solid var(--border);
+}
+.cx .path {
+  font: 13px var(--mono);
+  color: #e5e6f2;
+  padding: 0 24px;
+}
+.cx .path svg {
+  color: var(--accent);
+}
+.cx .review {
+  padding: 24px;
+  flex: 1;
+  animation: appear 0.25s ease-out;
+}
+@keyframes appear {
+  from {
+    opacity: 0.25;
+    transform: translateY(4px);
+  }
+}
+.cx .level {
+  font: 12px var(--mono);
+  color: var(--muted);
+  gap: 14px;
+}
+.cx .level span {
+  background: #ffffff09;
+  padding: 4px 8px;
+  border-radius: 5px;
+  font-weight: 600;
+}
+.cx h2 {
+  font:
+    600 23px/1.2 "Space Grotesk",
+    sans-serif;
+  letter-spacing: -0.7px;
+  margin: 16px 0 10px;
+}
+.cx pre {
+  background: #0e111b;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: #eee6ff;
+  font: 12px/1.5 var(--mono);
+  margin: 16px 0 22px;
+}
+.cx h3 {
+  margin: 0 0 8px;
+}
+.cx .related {
+  margin-top: 20px;
+  border-top: 1px solid var(--border);
+  padding-top: 18px;
+}
+.cx .related h3 {
+  color: #a7afc4;
+}
+.cx .related button {
+  display: inline-flex;
+  margin: 4px 6px 0 0;
+  background: #202638;
+  color: #ced4e5;
+  font: 12px var(--mono);
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+.cx .related button:hover {
+  background: #383058;
+}
+.cx .next {
+  justify-content: space-between;
+  background: #b5a2ff;
+  color: #16132d;
+  margin: 0 24px 24px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.cx .next:hover {
+  color: #0e0f16;
+  background: #c9bbff;
+}
+.cx .issue-list {
+  display: grid;
+  flex: 1;
+}
+.cx .issue-list button {
+  width: 100%;
+  text-align: left;
+  gap: 16px;
+  border-bottom: 1px solid var(--border);
+  padding: 18px 24px;
+  font-size: 15px;
+}
+.cx .issue-list button[aria-pressed="true"],
+.cx .issue-list button:hover {
+  background: #232637;
+}
+.cx .issue-list svg {
+  margin-left: auto;
+}
+.cx small {
+  display: block;
+  color: var(--muted);
+  margin-top: 5px;
+  font: 12px var(--mono);
+}
+.cx footer {
+  padding: 20px 0 36px;
+  color: var(--muted);
+  font-size: 12px;
+}
+@media (max-width: 960px) {
+  .cx .heading {
+    display: block;
+  }
+  .cx .metrics {
+    margin: 18px 0 0;
+  }
+  .cx .metrics div {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    padding: 0 14px;
+  }
+  .cx .metrics div:first-child {
+    padding: 0 14px 0 0;
+  }
+  .cx .metrics b {
+    font-size: 18px;
+  }
+  .cx .desk {
+    display: block;
+  }
+  .cx aside {
+    border-left: none;
+    border-top: 1px solid var(--border);
+  }
+  .cx .sample-map {
+    max-height: none;
+  }
+  .cx .drawing {
+    display: block;
+  }
+  .cx .tools {
+    padding: 0 10px;
+    gap: 2px;
+  }
+  .cx .tools button {
+    padding: 8px;
+    font-size: 12px;
+  }
+  .cx .legend {
+    font-size: 11px;
+    gap: 10px;
+    padding: 12px;
+  }
+  .cx .legend span {
+    gap: 5px;
+  }
+  .cx .level {
+    margin-top: 0;
+  }
+  .cx .review {
+    padding: 18px;
+  }
+  .cx .path {
+    min-height: 48px;
+    padding: 0 18px;
+  }
+  .cx .next {
+    margin: 0 18px 18px;
+  }
+  .cx nav {
+    gap: 10px;
+  }
+  .cx strong {
+    font-size: 19px;
+  }
+  .cx header .wrap {
+    height: 60px;
+  }
+}
+@media (max-width: 590px) {
+  .cx .map-node text {
+    font-size: 15px;
+    letter-spacing: -0.5px;
+  }
+  .cx .wrap {
+    width: 95%;
+  }
+  .cx .heading {
+    padding: 0 8px;
+  }
+  .cx .tools svg {
+    display: none;
+  }
+  .cx .tools button {
+    padding: 8px;
+  }
+  .cx .legend {
+    justify-content: space-around;
+  }
+  .cx nav a {
+    font-size: 11px;
+    gap: 3px;
+  }
+  .cx .sample-map {
+    min-width: 470px;
+  }
+  .cx .drawing {
+    overflow-x: auto;
+  }
+  .cx .drawing:before {
+    content: "Swipe to explore the map →";
+    display: block;
+    color: var(--muted);
+    font-size: 11px;
+    padding: 10px 14px 0;
+  }
+  .cx footer {
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cx .flow,
+  .cx .review {
+    animation: none;
+  }
+}

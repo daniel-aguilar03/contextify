@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { ZoomIn, ZoomOut, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import GraphLegend from "./GraphLegend";
-import type { FileNode, Edge } from "@/data/mockData";
+import type { FileNode, Edge } from "@/data/review";
 import type { Severity } from "@/data/types";
 
 interface FileGraphProps {
@@ -292,7 +292,8 @@ const FileGraph = ({ nodes, edges, onNodeClick, selectedNodeId }: FileGraphProps
   const toggleCluster = useCallback((id: string) => {
     setCollapsedClusters(prev => {
       const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
   }, []);
@@ -438,7 +439,7 @@ const FileGraph = ({ nodes, edges, onNodeClick, selectedNodeId }: FileGraphProps
           variant="outline"
           size="icon"
           className="w-8 h-8 bg-card/80 backdrop-blur"
-          onClick={() => handleZoom(1)}
+          aria-label="Zoom in" onClick={() => handleZoom(1)}
         >
           <ZoomIn className="w-3.5 h-3.5" />
         </Button>
@@ -446,7 +447,7 @@ const FileGraph = ({ nodes, edges, onNodeClick, selectedNodeId }: FileGraphProps
           variant="outline"
           size="icon"
           className="w-8 h-8 bg-card/80 backdrop-blur"
-          onClick={() => handleZoom(-1)}
+          aria-label="Zoom out" onClick={() => handleZoom(-1)}
         >
           <ZoomOut className="w-3.5 h-3.5" />
         </Button>
@@ -454,7 +455,7 @@ const FileGraph = ({ nodes, edges, onNodeClick, selectedNodeId }: FileGraphProps
           variant="outline"
           size="icon"
           className="w-8 h-8 bg-card/80 backdrop-blur"
-          onClick={() => setZoom(1)}
+          aria-label="Reset zoom" onClick={() => setZoom(1)}
         >
           <RotateCcw className="w-3.5 h-3.5" />
         </Button>

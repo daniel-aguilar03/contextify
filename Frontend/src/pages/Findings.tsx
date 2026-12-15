@@ -4,12 +4,19 @@ import { ArrowLeft, GitBranch, Download, ArrowUpDown, Filter, Loader2, Sparkles 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useNavigate } from "react-router-dom";
-import { mockIssues } from "@/data/mockData";
+import { severityLabel } from "@/data/types";
 import type { Severity } from "@/data/types";
-import type { Issue } from "@/data/mockData";
-import { generateFileInsights } from "@/services/api";
+import type { Issue } from "@/data/review";
+import { generateFileInsights, getRlmResults, mapIssues } from "@/services/api";
 
-const severityOrder: Record<Severity, number> = { purple: 0, red: 1, orange: 2, yellow: 3, green: 4, gray: 5 };
+const severityOrder: Record<Severity, number> = {
+  purple: 0,
+  red: 1,
+  orange: 2,
+  yellow: 3,
+  green: 4,
+  gray: 5,
+};
 
 // Map RLM severity levels to UI colors
 const mapSeverityToColor = (severity: string): Severity => {
@@ -50,7 +57,8 @@ const Findings = () => {
   const [filterType, setFilterType] = useState<string>("all");
   const [filterSeverity, setFilterSeverity] = useState<string>("all");
   const [filterFile, setFilterFile] = useState<string>("all");
-  const [issues, setIssues] = useState<Issue[]>(mockIssues);
+  const [issues, setIssues] = useState<Issue[]>([]);
+  const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [repoName, setRepoName] = useState<string>("Demo");
   const [issueInsights, setIssueInsights] = useState<Map<string, string>>(new Map());
@@ -63,51 +71,16 @@ const Findings = () => {
     const loadIssues = async () => {
       const currentRepo = localStorage.getItem("currentRepo");
 
-      if (!currentRepo) {
-        // No repo selected, use mock data
-        setIssues(mockIssues);
-        setRepoName("Demo");
+      if (!currentRepo || localStorage.getItem("reviewMode") !== "ai") {
+        setMessage("No AI review for this graph. Enable AI review during import to generate findings.");
         setLoading(false);
         return;
       }
-
       setRepoName(currentRepo);
-      setLoading(true);
-
       try {
-        // Fetch all issues for the repo from the RLM analysis results
-        const response = await fetch(`http://localhost:8000/rlm/results/${currentRepo}`);
-        if (!response.ok) throw new Error("Failed to load repo data");
-
-        const data = await response.json();
-
-        // Collect all issues from all files
-        const allIssues: Issue[] = [];
-        if (data.issues_by_file) {
-          Object.entries(data.issues_by_file).forEach(([filePath, fileIssues]: [string, any[]]) => {
-            fileIssues.forEach((issue, idx) => {
-              // Skip "none" severity issues - they're just markers that the file was analyzed
-              if (issue.severity === "none") return;
-              
-              allIssues.push({
-                id: `${filePath}-${idx}`,
-                file: filePath,
-                line: issue.line_number?.toString() || "N/A",
-                severity: issue.severity as Severity,
-                type: issue.category || "other",
-                title: issue.description || issue.title || "No description",
-                description: issue.description || "",
-                rule: issue.rule || "unknown",
-                status: "open",
-              });
-            });
-          });
-        }
-
-        setIssues(allIssues.length > 0 ? allIssues : mockIssues);
-      } catch (error) {
-        console.error("Failed to load issues:", error);
-        setIssues(mockIssues);
+        setIssues(mapIssues(await getRlmResults(currentRepo)));
+      } catch {
+        setMessage("Could not load findings. Check that the local server is running.");
       } finally {
         setLoading(false);
       }
@@ -116,49 +89,25 @@ const Findings = () => {
     loadIssues();
   }, []);
 
-  const types = useMemo(() => ["all", ...new Set(issues.map(i => i.type))], [issues]);
-  const severities = useMemo(() => ["all", "critical", "high", "medium", "low", "none"], []);
-  const files = useMemo(() => ["all", ...new Set(issues.map(i => i.file.split('/').pop() || i.file))], [issues]);
+  const types = useMemo(() => ["all", ...new Set(issues.map((i) => i.type))], [issues]);
+  const severities = useMemo(() => ["all", "critical", "high", "medium", "low"], []);
+  const files = useMemo(() => ["all", ...new Set(issues.map((i) => i.file))], [issues]);
 
-  // Format markdown-style text from LLM
-  const formatInsightText = (text: string) => {
-    const lines = text.split('\n');
-    return lines.map((line, i) => {
-      // Handle bullet points
-      if (line.trim().startsWith('- ') || line.trim().startsWith('• ')) {
-        return <div key={i} className="ml-2 mb-1">• {line.trim().substring(2)}</div>;
-      }
-      // Handle numbered lists
-      if (/^\d+\.\s/.test(line.trim())) {
-        return <div key={i} className="ml-2 mb-1">{line.trim()}</div>;
-      }
-      // Handle bold **text**
-      const boldFormatted = line.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-      // Handle italic *text*
-      const italicFormatted = boldFormatted.replace(/\*(.+?)\*/g, '<em>$1</em>');
-      // Handle code `text`
-      const codeFormatted = italicFormatted.replace(/`(.+?)`/g, '<code class="px-1 py-0.5 bg-muted rounded text-xs font-mono">$1</code>');
-
-      if (line.trim() === '') {
-        return <div key={i} className="h-2" />;
-      }
-      return <div key={i} dangerouslySetInnerHTML={{ __html: codeFormatted }} className="mb-1" />;
-    });
-  };
+  const formatInsightText = (text: string) => <div className="whitespace-pre-wrap">{text}</div>;
 
   const handleGenerateIssueInsights = async (issue: Issue) => {
     if (!repoName || repoName === "Demo") return;
 
-    setLoadingIssueInsights(prev => new Set(prev).add(issue.id));
+    setLoadingIssueInsights((prev) => new Set(prev).add(issue.id));
     setInsightsError(null);
 
     try {
       const result = await generateFileInsights(repoName, issue.file, issue.description || issue.title);
-      setIssueInsights(prev => new Map(prev).set(issue.id, result.insights));
+      setIssueInsights((prev) => new Map(prev).set(issue.id, result.insights));
     } catch (error) {
       setInsightsError(error instanceof Error ? error.message : "Failed to generate insights");
     } finally {
-      setLoadingIssueInsights(prev => {
+      setLoadingIssueInsights((prev) => {
         const next = new Set(prev);
         next.delete(issue.id);
         return next;
@@ -170,23 +119,27 @@ const Findings = () => {
     let filtered = [...issues];
     if (search) {
       const q = search.toLowerCase();
-      filtered = filtered.filter(i =>
-        i.title.toLowerCase().includes(q) ||
-        i.file.toLowerCase().includes(q) ||
-        i.rule.toLowerCase().includes(q)
+      filtered = filtered.filter(
+        (i) =>
+          i.title.toLowerCase().includes(q) ||
+          i.file.toLowerCase().includes(q) ||
+          i.rule.toLowerCase().includes(q),
       );
     }
     if (filterType !== "all") {
-      filtered = filtered.filter(i => i.type === filterType);
+      filtered = filtered.filter((i) => i.type === filterType);
     }
     if (filterSeverity !== "all") {
-      filtered = filtered.filter(i => i.severity.toLowerCase() === filterSeverity.toLowerCase());
+      filtered = filtered.filter((i) => i.severity === mapSeverityToColor(filterSeverity));
     }
     if (filterFile !== "all") {
-      filtered = filtered.filter(i => i.file.split('/').pop() === filterFile);
+      filtered = filtered.filter((i) => i.file === filterFile);
     }
     filtered.sort((a, b) => {
-      if (sortBy === "severity") return severityOrder[mapSeverityToColor(a.severity)] - severityOrder[mapSeverityToColor(b.severity)];
+      if (sortBy === "severity")
+        return (
+          severityOrder[mapSeverityToColor(a.severity)] - severityOrder[mapSeverityToColor(b.severity)]
+        );
       if (sortBy === "file") return a.file.localeCompare(b.file);
       return a.type.localeCompare(b.type);
     });
@@ -214,12 +167,12 @@ const Findings = () => {
           <Input
             placeholder="Search issues..."
             value={search}
-            onChange={e => setSearch(e.target.value)}
+            onChange={(e) => setSearch(e.target.value)}
             className="w-64 h-9 bg-card border-border text-sm"
           />
           <div className="flex items-center gap-1.5">
             <span className="text-xs text-muted-foreground">Type:</span>
-            {types.map(t => (
+            {types.map((t) => (
               <Button
                 key={t}
                 variant={filterType === t ? "default" : "ghost"}
@@ -233,7 +186,7 @@ const Findings = () => {
           </div>
           <div className="flex items-center gap-1.5">
             <span className="text-xs text-muted-foreground">Severity:</span>
-            {severities.map(s => (
+            {severities.map((s) => (
               <Button
                 key={s}
                 variant={filterSeverity === s ? "default" : "ghost"}
@@ -249,25 +202,53 @@ const Findings = () => {
             <span className="text-xs text-muted-foreground">File:</span>
             <select
               value={filterFile}
-              onChange={e => setFilterFile(e.target.value)}
+              onChange={(e) => setFilterFile(e.target.value)}
               className="h-8 px-2 text-xs bg-card border border-border rounded-md"
             >
-              {files.map(f => (
-                <option key={f} value={f}>{f}</option>
+              {files.map((f) => (
+                <option key={f} value={f}>
+                  {f}
+                </option>
               ))}
             </select>
           </div>
           <div className="ml-auto flex gap-2">
-            <Button variant="outline" size="sm" className="gap-1.5 text-xs h-8" onClick={() => setSortBy(s => s === "severity" ? "file" : s === "file" ? "type" : "severity")}>
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5 text-xs h-8"
+              onClick={() =>
+                setSortBy((s) => (s === "severity" ? "file" : s === "file" ? "type" : "severity"))
+              }
+            >
               <ArrowUpDown className="w-3 h-3" /> Sort: {sortBy}
             </Button>
-            <Button variant="outline" size="sm" className="gap-1.5 text-xs h-8">
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5 text-xs h-8"
+              disabled={!filteredIssues.length}
+              onClick={() => {
+                const link = document.createElement("a");
+                link.href = URL.createObjectURL(
+                  new Blob([JSON.stringify(filteredIssues, null, 2)], { type: "application/json" }),
+                );
+                link.download = repoName + "-findings.json";
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+              }}
+            >
               <Download className="w-3 h-3" /> Export
             </Button>
           </div>
         </div>
 
-        {/* Table */}
+        {message && (
+          <p role="status" className="text-muted-foreground">
+            {message}
+          </p>
+        )}
+        {!loading && !message && !filteredIssues.length && <p>No matching findings.</p>}
         {loading ? (
           <div className="flex items-center justify-center py-12">
             <Loader2 className="w-6 h-6 animate-spin text-primary" />
@@ -285,18 +266,22 @@ const Findings = () => {
               >
                 <div className="p-4 hover:bg-card/50 transition-colors">
                   <div className="flex items-start gap-3">
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${severityBadgeClass[mapSeverityToColor(issue.severity)]} shrink-0`}>
-                      {issue.severity.charAt(0).toUpperCase() + issue.severity.slice(1)}
+                    <span
+                      className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${severityBadgeClass[mapSeverityToColor(issue.severity)]} shrink-0`}
+                    >
+                      {severityLabel[issue.severity]}
                     </span>
                     {issue.type !== "other" && (
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${typeBadgeClass[issue.type] || typeBadgeClass.other} shrink-0`}>
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${typeBadgeClass[issue.type] || typeBadgeClass.other} shrink-0`}
+                      >
                         {issue.type.charAt(0).toUpperCase() + issue.type.slice(1)}
                       </span>
                     )}
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-1">
                         <span className="font-mono text-xs text-muted-foreground truncate">
-                          {issue.file.split('/').pop()}
+                          {issue.file}
                         </span>
                       </div>
                       <p className="text-sm text-foreground">{issue.title}</p>
@@ -312,7 +297,10 @@ const Findings = () => {
                           }
                         }
                       }}
-                      disabled={loadingIssueInsights.has(issue.id) || (repoName === "Demo" && !issueInsights.has(issue.id))}
+                      disabled={
+                        loadingIssueInsights.has(issue.id) ||
+                        (repoName === "Demo" && !issueInsights.has(issue.id))
+                      }
                       variant="outline"
                       size="sm"
                       className="gap-2 text-xs h-8 shrink-0"
@@ -321,10 +309,10 @@ const Findings = () => {
                       {loadingIssueInsights.has(issue.id)
                         ? "Generating..."
                         : expandedIssue === issue.id && issueInsights.has(issue.id)
-                        ? "Hide Insights"
-                        : repoName === "Demo"
-                        ? "Demo only"
-                        : "Generate Insights"}
+                          ? "Hide Insights"
+                          : repoName === "Demo"
+                            ? "Demo only"
+                            : "Generate Insights"}
                     </Button>
                   </div>
                 </div>
@@ -338,12 +326,10 @@ const Findings = () => {
                         <span className="text-xs font-medium text-primary">AI Insights</span>
                       </div>
                       <div className="text-xs text-foreground/80 leading-relaxed bg-primary/5 border border-primary/20 rounded p-3">
-                        {formatInsightText(issueInsights.get(issue.id) || '')}
+                        {formatInsightText(issueInsights.get(issue.id) || "")}
                       </div>
                     </div>
-                    {insightsError && (
-                      <p className="text-xs text-destructive mt-2">{insightsError}</p>
-                    )}
+                    {insightsError && <p className="text-xs text-destructive mt-2">{insightsError}</p>}
                   </div>
                 )}
               </motion.div>

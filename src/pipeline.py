@@ -61,13 +61,23 @@ class ContextifyPipeline:
         """
         # Parse URL and get repo info
         owner, repo = parse_github_url(github_url)
-        repo_info = get_repo_info(owner, repo)
 
         # Set up output paths
         repo_output_dir = self.output_dir / repo
         repo_output_dir.mkdir(parents=True, exist_ok=True)
         graph_path = repo_output_dir / "graph.pkl"
         tags_path = repo_output_dir / "tags.json"
+
+        # A repository name alone does not identify the owner of a cached checkout.
+        origin = repo_output_dir / "origin.txt"
+        full_name = f"{owner}/{repo}".lower()
+        if (self.repos_dir / repo).exists() and (
+            not origin.exists() or origin.read_text().strip() != full_name
+        ):
+            raise GitHubFetchError(
+                "A different checkout already has this name. Use a fresh workspace."
+            )
+        repo_info = get_repo_info(owner, repo)
 
         # Check if already analyzed
         if graph_path.exists() and tags_path.exists() and not force_analyze:
@@ -99,6 +109,7 @@ class ContextifyPipeline:
             dest=self.repos_dir,
             force=force_download
         )
+        origin.write_text(full_name)
         print(f"   Downloaded to: {repo_path}")
 
         # Step 2: Build code graph
@@ -165,6 +176,8 @@ class ContextifyPipeline:
     def delete_analysis(self, repo_name: str) -> bool:
         """Delete analysis outputs for a repository."""
         repo_output_dir = self.output_dir / repo_name
+        if repo_output_dir.resolve().parent != self.output_dir.resolve() or repo_output_dir.is_symlink():
+            return False
         if repo_output_dir.exists():
             shutil.rmtree(repo_output_dir)
             return True

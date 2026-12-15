@@ -1,0 +1,3 @@
+-r requirements.txt
+python-dotenv>=1.2.1,<2
+rlms==0.1.4

@@ -302,7 +302,7 @@ class GraphAPI:
         """
         Export graph in format suitable for the React frontend visualization.
 
-        Returns format compatible with Frontend/src/data/mockData.ts types:
+        Returns format compatible with Frontend/src/data/review.ts types:
         - FileNode: id, path, folder, severity, issues, topIssue?, size?
         - Edge: from, to
 
@@ -414,37 +414,20 @@ class GraphAPI:
                     for node in nodes:
                         file_path = node["path"]
                         if file_path in issues_by_file:
-                            file_issues = issues_by_file[file_path]
-                            node["issues"] = len(file_issues)
-
-                            # Determine severity based on highest severity issue
-                            # Maps RLM severities (none/low/medium/high/critical) to UI colors
-                            if file_issues:
-                                has_critical = any(i.get("severity") == "critical" for i in file_issues)
-                                has_high = any(i.get("severity") == "high" for i in file_issues)
-                                has_medium = any(i.get("severity") == "medium" for i in file_issues)
-                                has_low = any(i.get("severity") == "low" for i in file_issues)
-                                all_none = all(i.get("severity") == "none" for i in file_issues)
-
-                                if all_none:
-                                    node["severity"] = "green"
-                                elif has_critical:
-                                    node["severity"] = "purple"
-                                elif has_high:
-                                    node["severity"] = "red"
-                                elif has_medium:
-                                    node["severity"] = "orange"
-                                elif has_low:
-                                    node["severity"] = "yellow"
-                                else:
-                                    node["severity"] = "yellow"
-
-                                # Add top issue description
-                                node["topIssue"] = file_issues[0].get("description", "")
-                        else:
-                            # File analyzed but no issues found
-                            if node["issues"] == 0 and rlm_data.get("files_analyzed", 0) > 0:
-                                node["severity"] = "green"
+                            findings = [item for item in issues_by_file[file_path]
+                                        if item.get("severity") != "none"]
+                            node["issues"] = len(findings)
+                            node["severity"] = "green"
+                            for level, color in (("critical", "purple"), ("high", "red"),
+                                                 ("medium", "orange"), ("low", "yellow")):
+                                top = next((i for i in findings if i.get("severity") == level), None)
+                                if top:
+                                    node["severity"] = color
+                                    node["topIssue"] = top.get("description", "")
+                                    break
+                            else:
+                                if findings:
+                                    node["severity"] = "gray"
             except Exception as e:
                 # Silently fail if RLM data can't be loaded
                 print(f"Could not load RLM data: {e}")

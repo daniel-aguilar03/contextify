@@ -66,10 +66,6 @@ const DashboardSidebar = ({
           </span>
         </div>
 
-        <button className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors">
-          <span className="px-1.5 py-0.5 rounded bg-muted text-xs">main</span>
-          <ChevronDown className="w-3 h-3" />
-        </button>
       </div>
 
       {/* Tabs */}

@@ -3,8 +3,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { X, FileCode, ExternalLink, GitPullRequest, Lightbulb, ChevronRight, ArrowLeft, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import type { FileNode } from "@/data/mockData";
-import type { Issue } from "@/data/mockData";
+import type { FileNode } from "@/data/review";
+import type { Issue } from "@/data/review";
 import type { Severity } from "@/data/types";
 import CodeViewer from "./CodeViewer";
 import { generateFileInsights } from "@/services/api";
@@ -38,31 +38,7 @@ const FileDetailsDrawer = ({ node, issues, onClose }: FileDetailsDrawerProps) =>
 
   if (!node) return null;
 
-  // Format markdown-style text from LLM
-  const formatInsightText = (text: string) => {
-    const lines = text.split('\n');
-    return lines.map((line, i) => {
-      // Handle bullet points
-      if (line.trim().startsWith('- ') || line.trim().startsWith('• ')) {
-        return <div key={i} className="ml-2 mb-1">• {line.trim().substring(2)}</div>;
-      }
-      // Handle numbered lists
-      if (/^\d+\.\s/.test(line.trim())) {
-        return <div key={i} className="ml-2 mb-1">{line.trim()}</div>;
-      }
-      // Handle bold **text**
-      const boldFormatted = line.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-      // Handle italic *text*
-      const italicFormatted = boldFormatted.replace(/\*(.+?)\*/g, '<em>$1</em>');
-      // Handle code `text`
-      const codeFormatted = italicFormatted.replace(/`(.+?)`/g, '<code class="px-1 py-0.5 bg-muted rounded text-xs font-mono">$1</code>');
-
-      if (line.trim() === '') {
-        return <div key={i} className="h-2" />;
-      }
-      return <div key={i} dangerouslySetInnerHTML={{ __html: codeFormatted }} className="mb-1" />;
-    });
-  };
+  const formatInsightText = (text: string) => <div className="whitespace-pre-wrap">{text}</div>;
 
   const handleGenerateIssueInsights = async (issue: Issue) => {
     const repoName = localStorage.getItem("currentRepo");
@@ -114,7 +90,7 @@ const FileDetailsDrawer = ({ node, issues, onClose }: FileDetailsDrawerProps) =>
                 {node.path.split("/").pop() || node.path}
               </div>
             </div>
-            <Button variant="ghost" size="icon" className="w-7 h-7 shrink-0 -mr-1" onClick={onClose}>
+            <Button variant="ghost" size="icon" className="w-7 h-7 shrink-0 -mr-1" aria-label="Close file" onClick={onClose}>
               <X className="w-3.5 h-3.5" />
             </Button>
           </div>
@@ -140,7 +116,7 @@ const FileDetailsDrawer = ({ node, issues, onClose }: FileDetailsDrawerProps) =>
                node.severity === "yellow" ? "Low" :
                node.severity === "orange" ? "Medium" :
                node.severity === "red" ? "High" :
-               node.severity === "purple" ? "Critical" : "Analyzed"}
+               node.severity === "purple" ? "Critical" : "Not reviewed"}
             </span>
           </div>
         </div>

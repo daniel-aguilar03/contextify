@@ -16,6 +16,7 @@ import hashlib
 from pathlib import Path
 from typing import Dict, List, Optional, Callable
 from rlm import RLM
+from review_format import parse_findings
 from dotenv import load_dotenv
 
 # Import existing Contextify infrastructure
@@ -384,6 +385,7 @@ class EnhancedRLMScanner:
         print(f"Batches: {len(batches)} x {BATCH_SIZE} files")
 
         all_issues = []
+        reviewed_files = set()
         total_execution_time = 0
 
         # Process each batch
@@ -417,67 +419,7 @@ class EnhancedRLMScanner:
                     result = self.rlm.completion(prompt=context, root_prompt=query)
                     total_execution_time += result.execution_time
 
-                    # Show what RLM returned
-                    print(f"\n{'='*70}")
-                    print(f"RLM RETURNED (as Python variable):")
-                    print(f"{'='*70}")
-                    print(f"Type: {type(result.response)}")
-                    print(f"\nValue:")
-                    print(repr(result.response))
-                    print(f"{'='*70}\n")
-
-                    # Parse response
-                    batch_issues = []
-                    if isinstance(result.response, list):
-                        batch_issues = result.response
-                        print(f"✓ Already a list!")
-                    elif isinstance(result.response, str):
-                        response_str = result.response.strip()
-
-                        # Check if response has FINAL_RESULT markers
-                        if "=== FINAL_RESULT ===" in response_str and "=== END_RESULT ===" in response_str:
-                            try:
-                                start = response_str.index("=== FINAL_RESULT ===") + len("=== FINAL_RESULT ===")
-                                end = response_str.index("=== END_RESULT ===")
-                                json_str = response_str[start:end].strip()
-                                batch_issues = json.loads(json_str)
-                                print(f"✓ Extracted from FINAL_RESULT markers")
-                            except Exception as e:
-                                print(f"✗ Failed to extract from markers: {e}")
-
-                        # Try to extract JSON from markdown code blocks
-                        if not batch_issues and "```json" in response_str:
-                            try:
-                                import re
-                                json_match = re.search(r'```json\s*\n([\s\S]*?)\n```', response_str)
-                                if json_match:
-                                    json_str = json_match.group(1).strip()
-                                    batch_issues = json.loads(json_str)
-                                    print(f"✓ Extracted JSON from markdown code block")
-                            except Exception as e:
-                                print(f"✗ Failed to extract from markdown: {e}")
-
-                        # Try direct JSON parsing if we don't have issues yet
-                        if not batch_issues:
-                            try:
-                                batch_issues = json.loads(response_str)
-                                print(f"✓ Parsed as JSON")
-                            except json.JSONDecodeError as e:
-                                print(f"✗ JSON parse failed: {e}")
-
-                                # Try Python literal_eval (handles Python repr format)
-                                try:
-                                    import ast
-                                    batch_issues = ast.literal_eval(response_str)
-                                    print(f"✓ Parsed as Python literal (using ast.literal_eval)")
-                                except Exception as e2:
-                                    print(f"✗ Python literal parse also failed: {e2}")
-                                    print(f"String was: {response_str[:300]}...")
-
-                    # Ensure batch_issues is a list
-                    if not isinstance(batch_issues, list):
-                        batch_issues = []
-
+                    batch_issues = parse_findings(result.response, batch_files)
                     batch_succeeded = True
                     break  # Success — exit retry loop
 
@@ -496,7 +438,8 @@ class EnhancedRLMScanner:
                         })
 
             if not batch_succeeded:
-                batch_issues = []
+                raise RuntimeError(f"Review incomplete at batch {batch_num}")
+            reviewed_files.update(name.replace(chr(92), "/") for name in batch_files)
 
             all_issues.extend(batch_issues)
             print(f"✓ Got {len(batch_issues)} issues ({result.execution_time:.2f}s)")
@@ -509,7 +452,7 @@ class EnhancedRLMScanner:
             output_dir.mkdir(parents=True, exist_ok=True)
 
             # Group all issues collected so far by file (normalize paths to forward slashes)
-            issues_by_file = {}
+            issues_by_file = {path: [] for path in sorted(reviewed_files)}
             for issue in all_issues:
                 if isinstance(issue, dict):
                     file = issue.get('file', 'unknown')
@@ -525,7 +468,7 @@ class EnhancedRLMScanner:
                 "issues_by_file": issues_by_file,
                 "summary": {
                     "total_files": len(files),
-                    "files_with_issues": len(issues_by_file),
+                    "files_with_issues": sum(bool(items) for items in issues_by_file.values()),
                     "total_issues": len(all_issues),
                     "critical_issues": len([i for i in all_issues if isinstance(i, dict) and i.get('severity') == 'critical']),
                     "high_issues": len([i for i in all_issues if isinstance(i, dict) and i.get('severity') == 'high']),

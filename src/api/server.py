@@ -54,8 +54,8 @@ app = FastAPI(
 # Enable CORS for web UI
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # In production, restrict this
-    allow_credentials=True,
+    allow_origins=["http://127.0.0.1:8080", "http://localhost:8080"],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -158,7 +158,7 @@ class RLMScanResponse(BaseModel):
 class FullAnalysisRequest(BaseModel):
     url: str
     force: bool = False
-    run_rlm: bool = True  # Run RLM analysis by default
+    run_rlm: bool = False
 
 
 class FullAnalysisResponse(BaseModel):
@@ -171,7 +171,7 @@ class FullAnalysisResponse(BaseModel):
 class LocalAnalysisRequest(BaseModel):
     repo_name: str  # Name of folder in repos/ directory
     force: bool = False
-    run_rlm: bool = True
+    run_rlm: bool = False
 
 
 # API Endpoints
@@ -194,8 +194,7 @@ async def analyze_repo(request: AnalyzeRequest, background_tasks: BackgroundTask
     """
     Analyze a GitHub repository.
 
-    This endpoint triggers analysis and returns immediately.
-    For large repos, the analysis runs in the background.
+    The request waits for graph generation on a worker thread.
     """
     try:
         # Run analysis in thread pool to avoid blocking
@@ -220,6 +219,8 @@ async def analyze_repo(request: AnalyzeRequest, background_tasks: BackgroundTask
         raise HTTPException(status_code=404, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Analysis failed: {str(e)}")
 
@@ -424,15 +425,21 @@ class FileInsightsRequest(BaseModel):
 @app.post("/rlm/insights")
 async def generate_file_insights(request: FileInsightsRequest):
     """Generate AI insights and advice for a specific file or issue."""
+    if not RLM_AVAILABLE:
+        raise HTTPException(status_code=503, detail="Optional AI dependencies or key missing")
     import openai
-    
+
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
         raise HTTPException(status_code=503, detail="OpenAI API key not configured")
     
     # Read the file content
     repo_path = pipeline.repos_dir / request.repo_name
-    file_full_path = repo_path / request.file_path
+    file_full_path = (repo_path / request.file_path).resolve()
+    if (repo_path.resolve().parent != pipeline.repos_dir.resolve()
+            or not file_full_path.is_relative_to(repo_path.resolve())
+            or not file_full_path.is_file()):
+        raise HTTPException(status_code=404, detail="Unknown repository file")
     
     if not file_full_path.exists():
         raise HTTPException(status_code=404, detail=f"File not found: {request.file_path}")
@@ -706,6 +713,9 @@ async def analyze_full(request: FullAnalysisRequest):
                 sys.stdout.flush()
                 rlm_analysis = {"error": "RLM scanner not available"}
 
+        if not request.run_rlm or not RLM_AVAILABLE or rlm_scanner is None:
+            emit_progress(repo_name, {"type": "analysis_complete", "repo_name": repo_name, "graph_only": True})
+
         return FullAnalysisResponse(
             repo_name=repo_name,
             status="completed",
@@ -717,6 +727,8 @@ async def analyze_full(request: FullAnalysisRequest):
         raise HTTPException(status_code=404, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Analysis failed: {str(e)}")
 
@@ -742,8 +754,9 @@ async def analyze_local(request: LocalAnalysisRequest):
         repo_name = request.repo_name
         repo_path = pipeline.repos_dir / repo_name
 
-        if not repo_path.exists():
-            raise HTTPException(status_code=404, detail=f"Local repository not found: {repo_name}")
+        if (Path(repo_name).name != repo_name or repo_name in {"", ".", ".."}
+                or not repo_path.is_dir() or repo_path.resolve().parent != pipeline.repos_dir.resolve()):
+            raise HTTPException(status_code=404, detail="Local repository not found")
 
         # Clear previous events for a fresh run
         analysis_events[repo_name] = []
@@ -828,24 +841,27 @@ async def analyze_local(request: LocalAnalysisRequest):
 
                 rlm_analysis = {
                     "files_analyzed": rlm_result.get("files_analyzed"),
-                    "issues_found": rlm_result.get("total_issues"),
+                    "issues_found": rlm_result.get("issues_found"),
                     "execution_time": rlm_result.get("execution_time"),
                 }
 
-                print(f"[OK] RLM complete: {rlm_result.get('total_issues')} issues found in {rlm_result.get('execution_time', 0):.2f}s", flush=True)
+                print(f"[OK] RLM complete: {rlm_result.get('issues_found')} issues found in {rlm_result.get('execution_time', 0):.2f}s", flush=True)
                 sys.stdout.flush()
 
                 emit_progress(repo_name, {
                     "type": "analysis_complete",
                     "repo_name": repo_name,
                     "files_analyzed": rlm_result.get("files_analyzed"),
-                    "issues_found": rlm_result.get("total_issues"),
+                    "issues_found": rlm_result.get("issues_found"),
                     "execution_time": rlm_result.get("execution_time")
                 })
             else:
                 print("\n[2/2] Skipping RLM (not available)", flush=True)
                 sys.stdout.flush()
                 rlm_analysis = {"error": "RLM scanner not available"}
+
+        if not request.run_rlm or not RLM_AVAILABLE or rlm_scanner is None:
+            emit_progress(repo_name, {"type": "analysis_complete", "repo_name": repo_name, "graph_only": True})
 
         return FullAnalysisResponse(
             repo_name=repo_name,
@@ -854,6 +870,8 @@ async def analyze_local(request: LocalAnalysisRequest):
             rlm_analysis=rlm_analysis
         )
 
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Analysis failed: {str(e)}")
 
@@ -861,4 +879,4 @@ async def analyze_local(request: LocalAnalysisRequest):
 # Run with: python -m src.api.server
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    uvicorn.run(app, host="127.0.0.1", port=8000)

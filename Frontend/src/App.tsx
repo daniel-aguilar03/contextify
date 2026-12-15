@@ -3,7 +3,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
-import Login from "./pages/Login";
+import Demo from "./pages/Demo";
 import RepoImport from "./pages/RepoImport";
 import Dashboard from "./pages/Dashboard";
 import Findings from "./pages/Findings";
@@ -18,7 +18,7 @@ const App = () => (
       <Sonner />
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<Login />} />
+          <Route path="/" element={<Demo />} />
           <Route path="/import" element={<RepoImport />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/findings" element={<Findings />} />

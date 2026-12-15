@@ -4,6 +4,8 @@ GitHub Repository Fetcher for Contextify
 Downloads public GitHub repositories for analysis by RepoGraph.
 """
 
+import re
+import tempfile
 import requests
 import zipfile
 import io
@@ -41,8 +43,10 @@ def parse_github_url(url: str) -> tuple[str, str]:
     # Remove protocol if present
     if "://" in url:
         parsed = urlparse(url)
+        if parsed.scheme not in {"https", "http"} or parsed.hostname not in {"github.com", "www.github.com"}:
+            raise GitHubFetchError("Expected a GitHub repository URL")
         path = parsed.path.strip("/")
-    elif url.startswith("github.com"):
+    elif url.startswith("github.com/"):
         path = url.replace("github.com/", "")
     else:
         # Assume it's owner/repo format
@@ -52,12 +56,12 @@ def parse_github_url(url: str) -> tuple[str, str]:
     path = path.removesuffix(".git")
 
     parts = path.split("/")
-    if len(parts) < 2:
+    if len(parts) != 2:
         raise GitHubFetchError(f"Invalid GitHub URL format: {url}")
 
     owner, repo = parts[0], parts[1]
 
-    if not owner or not repo:
+    if not re.fullmatch(r"[a-zA-Z0-9-]+", owner) or not re.fullmatch(r"[a-zA-Z0-9_.-]+", repo) or repo in {".", ".."}:
         raise GitHubFetchError(f"Could not parse owner/repo from: {url}")
 
     return owner, repo
@@ -86,6 +90,7 @@ def fetch_github_repo(
     Raises:
         GitHubFetchError: If download fails
     """
+    parse_github_url(f"{owner}/{repo}")
     dest_path = Path(dest)
     dest_path.mkdir(parents=True, exist_ok=True)
 
@@ -95,7 +100,7 @@ def fetch_github_repo(
     if repo_path.exists():
         if not force:
             return repo_path
-        shutil.rmtree(repo_path)
+
 
     # Try to download
     url = f"https://github.com/{owner}/{repo}/archive/refs/heads/{branch}.zip"
@@ -116,28 +121,21 @@ def fetch_github_repo(
     except requests.RequestException as e:
         raise GitHubFetchError(f"Failed to download repository: {e}")
 
-    # Extract the zip
+    # Keep an existing checkout intact until the replacement archive is ready.
     try:
-        with zipfile.ZipFile(io.BytesIO(response.content)) as z:
-            z.extractall(dest_path)
-    except zipfile.BadZipFile as e:
-        raise GitHubFetchError(f"Invalid zip file received: {e}")
-
-    # Rename from repo-branch to just repo
-    extracted_name = f"{repo}-{branch}"
-    extracted_path = dest_path / extracted_name
-
-    if extracted_path.exists():
-        extracted_path.rename(repo_path)
-    else:
-        # Handle case where zip has different structure
-        # Find the extracted directory
-        for item in dest_path.iterdir():
-            if item.is_dir() and item.name.startswith(repo):
-                item.rename(repo_path)
-                break
-        else:
-            raise GitHubFetchError("Could not find extracted repository directory")
+        with tempfile.TemporaryDirectory(dir=dest_path) as tmp:
+            with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+                if sum(f.file_size for f in archive.infolist()) > 250 * 1024**2:
+                    raise GitHubFetchError("Repository exceeds the 250 MiB extraction limit")
+                archive.extractall(tmp)
+            roots = list(Path(tmp).iterdir())
+            if len(roots) != 1 or not roots[0].is_dir():
+                raise GitHubFetchError("Expected one repository folder")
+            if repo_path.exists():
+                shutil.rmtree(repo_path)
+            roots[0].rename(repo_path)
+    except zipfile.BadZipFile as exc:
+        raise GitHubFetchError("Invalid GitHub archive") from exc
 
     return repo_path
 

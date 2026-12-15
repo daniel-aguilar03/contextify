@@ -43,3 +43,7 @@ npm-debug.log*
 .env.local
 
 .claude
+analysis/
+.env.*
+!.env_template
+.pytest_cache/
